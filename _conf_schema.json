@@ -1,0 +1,26 @@
+{
+  "api_key": {
+    "type": "string",
+    "description": "快递100 API Key",
+    "default": "",
+    "secret": true,
+    "hint": "留空则使用免费额度，或读取环境变量 KUAIDI100_API_KEY。"
+  },
+  "check_interval_minutes": {
+    "type": "int",
+    "description": "默认检查间隔（分钟）",
+    "default": 120,
+    "hint": "各会话也可以发送“/快递间隔 <分钟>”单独设置。"
+  },
+  "request_timeout": {
+    "type": "float",
+    "description": "单次查询超时（秒）",
+    "default": 15.0
+  },
+  "notify_only_on_change": {
+    "type": "bool",
+    "description": "轨迹无变化时保持静默",
+    "default": true,
+    "hint": "关闭后每轮检查都会推送一次当前进度。"
+  }
+}

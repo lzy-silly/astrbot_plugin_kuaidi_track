@@ -1,0 +1,12 @@
+name: astrbot_plugin_kuaidi_track
+author: lzy
+version: "1.0.0"
+desc: 快递物流跟踪提醒。发送单号后自动查询轨迹，并按会话独立定时推送最新进度，签收后停止跟踪。
+display_name: 快递跟踪提醒
+short_desc: 按会话跟踪快递，定时推送物流进度，签收自动停止。
+category: utility
+tags:
+  - 快递
+  - 物流
+  - 提醒
+astrbot_version: ">=4.9.2"
