@@ -21,7 +21,11 @@
 
 ### 方式一：AstrBot WebUI 从链接安装（推荐）
 
-在 AstrBot WebUI 的插件页面选择「从链接安装」，填入本仓库地址，安装后重载插件。
+在 AstrBot WebUI 的插件页面选择「从链接安装」，填入本仓库地址，安装后重载插件：
+
+```text
+https://github.com/lzy-silly/astrbot_plugin_kuaidi_track
+```
 
 ### 方式二：手动安装
 
