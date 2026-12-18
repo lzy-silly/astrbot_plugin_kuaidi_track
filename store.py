@@ -11,11 +11,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+DEFAULT_PROVIDER = "kuaidi100"
+
 
 class TrackStore:
     """轻量 JSON 存储。并发写入由插件层的 asyncio.Lock 保证。"""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self, path: Path):
         self.path = path
@@ -30,9 +32,27 @@ class TrackStore:
                 loaded = json.load(fp)
             if isinstance(loaded, dict) and isinstance(loaded.get("sessions"), dict):
                 self.data = loaded
+                self._migrate()
         except Exception:
             # 状态文件损坏时以空状态启动，避免拖垮插件加载
             self.data = {"version": self.VERSION, "sessions": {}}
+
+    def _migrate(self) -> None:
+        """旧版本任务没有 provider 字段，默认按快递100继续跟踪。"""
+        self.data["version"] = self.VERSION
+        for session in self.data.get("sessions", {}).values():
+            if not isinstance(session, dict):
+                continue
+            tasks = session.get("tasks")
+            if not isinstance(tasks, dict):
+                continue
+            for task in tasks.values():
+                if not isinstance(task, dict):
+                    continue
+                task.setdefault("provider", DEFAULT_PROVIDER)
+                provider_data = task.get("provider_data")
+                if not isinstance(provider_data, dict):
+                    task["provider_data"] = {}
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,17 +81,22 @@ class TrackStore:
         company: str,
         interval_minutes: int,
         signature: str = "",
+        provider: str = DEFAULT_PROVIDER,
+        provider_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        now = time.time()
         return {
             "number": number,
             "phone": phone,
             "company": company,
+            "provider": provider,
+            "provider_data": dict(provider_data or {}),
             "signed": False,
             "paused": False,
             "latest_time": "",
             "latest_context": "",
             "last_signature": signature,
             "error_streak": 0,
-            "next_check": time.time() + interval_minutes * 60,
-            "created_at": time.time(),
+            "next_check": now + interval_minutes * 60,
+            "created_at": now,
         }

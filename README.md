@@ -3,13 +3,14 @@
 [![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.9.2-blue.svg)](https://docs.astrbot.app/dev/star/plugin-new.html)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-yellow.svg)](https://www.python.org/)
 
-一个用于 [AstrBot](https://astrbot.app/) 的快递物流跟踪插件。
+一个用于 [AstrBot](https://astrbot.app/) 的多服务商快递物流跟踪插件。
 
-发送快递单号后，插件会立即查询一次物流轨迹，并按会话定时推送最新进度；快递签收后自动停止提醒。进度通过 AstrBot 主动消息发回原会话，不需要在服务器上弹 Windows 通知。
+发送快递单号后，插件会立即查询一次物流轨迹，并按会话定时推送最新进度；快递签收后自动停止提醒。进度通过 AstrBot 主动消息发回原会话，不依赖 Windows 桌面通知。
 
 ## ✨ 功能特性
 
-- 🚚 基于快递100 stdio API 查询真实物流轨迹，兼容 JSON / Markdown 两种返回格式
+- 🧩 **多服务商架构**：快递100 / 快递鸟 / 17TRACK 统一抽象，配置即可切换
+- 🚚 兼容 JSON / Markdown 等多种轨迹返回格式
 - ⏱️ 插件内异步定时轮询，默认每 120 分钟检查一次，支持全局与会话级自定义间隔
 - 🔒 按会话（`unified_msg_origin`）隔离跟踪任务，群聊与私聊互不干扰
 - 🔕 轨迹无变化时保持静默；有更新或签收时才推送，避免刷屏
@@ -17,15 +18,21 @@
 - 🛡️ 内置额度耗尽、缺手机号、查无单号、网络异常等错误处理
 - 🧩 零第三方 Python 依赖，网络请求使用标准库 `urllib.request` + `asyncio.to_thread`
 
-## 📦 安装
+## 📦 支持的物流服务商
+
+| 服务商 | 配置值 | 适用场景 | 凭证 |
+| --- | --- | --- | --- |
+| 快递100 | `kuaidi100` | 国内快递，默认方案，零配置可用 | `api_key` / `KUAIDI100_API_KEY` |
+| 快递鸟 | `kdniao` | 国内快递，单号自动识别 | `kdniao_ebusiness_id` + `kdniao_api_key` |
+| 17TRACK | `17track` | 跨境包裹，覆盖全球承运商 | `track17_token` / `API_17TRACK_KEY` |
+
+> 已存在的跟踪任务会沿用创建时的服务商，切换全局配置不会影响它们。这样即使你更换服务商，旧单号也能继续正常跟踪到签收。
+
+## 📥 安装
 
 ### 方式一：AstrBot WebUI 从链接安装（推荐）
 
-在 AstrBot WebUI 的插件页面选择「从链接安装」，填入本仓库地址，安装后重载插件：
-
-```text
-https://github.com/lzy-silly/astrbot_plugin_kuaidi_track
-```
+在 AstrBot WebUI 的插件页面选择「从链接安装」，填入本仓库地址，安装后重载插件。
 
 ### 方式二：手动安装
 
@@ -39,27 +46,46 @@ https://github.com/lzy-silly/astrbot_plugin_kuaidi_track
 
 插件元数据声明要求 AstrBot `>=4.9.2`，已在 AstrBot 4.29.3 上验证导入。
 
-## 🔑 如何获取快递100 API Key
+## 🔑 如何获取 API Key
 
-插件可以不配置 Key 直接使用快递100提供的免费额度；如果需要更高配额，请按下面步骤获取专属 API Key。
+### 快递100（默认）
 
-1. 打开 [百递云·API开放平台（快递100 API）](https://api.kuaidi100.com/) 注册账号。官方注册入口也可在[快递100 MCP 服务文档](https://api.kuaidi100.com/document/how-to-use-mcp-service/)中找到。
-2. 按平台要求完成企业/开发者注册。
-3. 登录后进入 [企业管理后台](https://api.kuaidi100.com/manager/v2/query/overview)。
-4. 在后台找到「授权参数」，复制其中的授权 Key（即 API Key）。
-5. 将 Key 填入本插件的 WebUI 配置 `api_key`，或设置环境变量 `KUAIDI100_API_KEY`。
+1. 打开 [百递云·API开放平台（快递100 API）](https://api.kuaidi100.com/) 注册账号，也可参考[官方 MCP 服务文档](https://api.kuaidi100.com/document/how-to-use-mcp-service/)的注册入口。
+2. 登录后进入 [企业管理后台](https://api.kuaidi100.com/manager/v2/query/overview)。
+3. 在「授权参数」处复制授权 Key。
+4. 填入插件配置 `api_key`，或设置环境变量 `KUAIDI100_API_KEY`。
 
-> 不配置 Key 时也可免费使用，额度以快递100平台当前规则为准（官方示例曾提到免费 10 次/天）。额度耗尽时插件会停止当前会话的跟踪，并提示你配置 Key。
+不配置 Key 也可使用免费额度，额度以平台当前规则为准（官方示例曾提到免费 10 次/天）。
 
-Key 只用于向 `api.kuaidi100.com` 发起查询请求。手机尾号/手机号仅在查询顺丰、顺丰快运、中通等要求手机号的快递时按用户提供的参数发送。
+### 快递鸟
+
+1. 打开 [快递鸟官网](https://www.kdniao.com/) 注册开发者账号并完成企业认证。
+2. 在用户中心申请物流查询相关产品/免费套餐。
+3. 获取 `EBusinessID` 与 `API Key`。
+4. 填入插件配置 `kdniao_ebusiness_id` 和 `kdniao_api_key`，或设置环境变量 `KDNIAO_EBUSINESS_ID`、`KDNIAO_API_KEY`。
+
+快递鸟查询接口使用 `RequestType=8002`（单号自动识别），单号识别接口使用 `RequestType=2002`。调试时可勾选 `kdniao_sandbox`，正式使用请关闭。
+
+### 17TRACK
+
+1. 打开 [17TRACK API](https://api.17track.net) 注册账号。
+2. 在 [Settings](https://api.17track.net/admin/settings) 页面获取 `17token`。
+3. 填入插件配置 `track17_token`，或设置环境变量 `API_17TRACK_KEY`。
+4. 新账号自 2026-01-07 起一次性赠送 200 个免费单号额度，之后按套餐计费。
+
+17TRACK 的流程是先注册单号（`/register`），再查询缓存快照（`/gettrackinfo`）。插件会把识别出的 carrier 保存到任务状态中，避免每轮重复注册。
 
 ## ⚙️ 插件配置
 
-在 WebUI 插件配置页可设置：
-
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `api_key` | 空 | 快递100 API Key。留空则使用免费额度或环境变量 `KUAIDI100_API_KEY` |
+| `provider` | `kuaidi100` | 默认服务商：`kuaidi100` / `kdniao` / `17track` |
+| `api_key` | 空 | 快递100 API Key |
+| `kdniao_ebusiness_id` | 空 | 快递鸟 EBusinessID |
+| `kdniao_api_key` | 空 | 快递鸟 API Key |
+| `kdniao_sandbox` | `false` | 是否使用快递鸟沙箱 |
+| `track17_token` | 空 | 17TRACK API Key（17token） |
+| `track17_lang` | `zh-hans` | 17TRACK 轨迹语言 |
 | `check_interval_minutes` | `120` | 默认检查间隔（分钟），可被会话级设置覆盖 |
 | `request_timeout` | `15.0` | 单次查询超时（秒） |
 | `notify_only_on_change` | `true` | 轨迹无变化时静默；关闭后每轮检查都推送 |
@@ -70,12 +96,13 @@ Key 只用于向 `api.kuaidi100.com` 发起查询请求。手机尾号/手机号
 
 | 指令 | 说明 |
 | --- | --- |
-| `/快递跟踪 <单号> [手机号]` | 立即查询并开始跟踪；顺丰、顺丰快运、中通必须提供手机号 |
+| `/快递跟踪 <单号> [手机号]` | 立即查询并开始跟踪；部分快递需手机号或商家编码 |
 | `/快递查询 <单号> [手机号]` | 只查询一次，不建立跟踪 |
 | `/快递列表` | 查看当前会话的跟踪任务和下次检查时间 |
 | `/快递取消 <单号\|全部>` | 取消指定单号，或清空当前会话全部任务 |
 | `/快递清理` | 清除当前会话已签收的记录 |
 | `/快递间隔 [分钟]` | 查看或设置当前会话检查间隔，范围 1–10080 分钟 |
+| `/快递服务商` | 查看当前默认服务商 |
 | `/快递帮助` | 显示用法 |
 
 手机号参数可直接写号码，也可加“手机号”作为分隔词：
@@ -85,14 +112,14 @@ Key 只用于向 `api.kuaidi100.com` 发起查询请求。手机尾号/手机号
 /快递查询 ZT1234567890 13800138000
 ```
 
-英文别名同样可用：`kdtrack`、`kdquery`、`kdlist`、`kdcancel`、`kdfinish`、`kdinterval`、`kdhelp`。
+英文别名同样可用：`kdtrack`、`kdquery`、`kdlist`、`kdcancel`、`kdfinish`、`kdinterval`、`kdprovider`、`kdhelp`。
 
 ## 🗂️ 文件结构
 
 ```text
 astrbot_plugin_kuaidi_track/
 ├── main.py              # 插件入口：指令、定时轮询、状态机
-├── api.py               # 快递100接口调用与返回解析
+├── api.py               # 多服务商 Provider 抽象与实现
 ├── store.py             # 按会话隔离的 JSON 状态存储
 ├── metadata.yaml        # 插件元数据
 ├── _conf_schema.json    # WebUI 配置表单定义
@@ -105,13 +132,13 @@ astrbot_plugin_kuaidi_track/
 <AstrBot数据目录>/plugin_data/astrbot_plugin_kuaidi_track/tracks.json
 ```
 
-状态不保存在插件目录内，避免更新插件时丢失。
+状态不保存在插件目录内，避免更新插件时丢失。状态文件从 v1 升级到 v2 时会自动为旧任务补上 `provider=kuaidi100`。
 
 ## ⚠️ 错误行为
 
 | 情况 | 插件行为 |
 | --- | --- |
-| 免费额度耗尽 | 推送提示后清空当前会话全部跟踪任务，并给出获取 Key 的指引 |
+| 额度耗尽 | 推送对应服务商的充值指引后清空当前会话全部跟踪任务 |
 | 需要手机号 | 暂停该单号跟踪，提示用户带手机号重新执行 `/快递跟踪` |
 | 查无单号 / 单号无效 | 推送错误并移除该单号 |
 | 网络异常 / 未知错误 | 本轮静默跳过，下一轮自动重试；连续 3 次和 10 次时各提醒一次 |
@@ -123,7 +150,7 @@ astrbot_plugin_kuaidi_track/
 
 ## 🙏 致谢
 
-本项目灵感来自 WorkBuddy 技能「快递跟踪提醒」，复用其快递100接口设计思路与错误分类逻辑，并移植为 AstrBot 插件。快递数据由 [快递100](https://www.kuaidi100.com/) 提供。
+本项目灵感来自 WorkBuddy 技能「快递跟踪提醒」，复用其快递100接口设计思路与错误分类逻辑，并移植为 AstrBot 插件。快递数据由 [快递100](https://www.kuaidi100.com/)、[快递鸟](https://www.kdniao.com/) 与 [17TRACK](https://www.17track.net/) 提供。
 
 ## 📄 License
 

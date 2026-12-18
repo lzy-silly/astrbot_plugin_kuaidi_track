@@ -33,20 +33,24 @@ except ImportError:
 
 try:  # 兼容 AstrBot 不同的插件加载方式
     from .api import (
-        COMPANY_NAMES,
-        PHONE_REQUIRED_CODES,
-        QUOTA_GUIDE,
-        Kuaidi100Client,
+        ALL_PROVIDERS,
+        PROVIDER_KUAIDI100,
         TraceResult,
+        build_provider,
+        provider_guide,
+        provider_label,
+        provider_needs_phone,
     )
     from .store import TrackStore
 except ImportError:  # pragma: no cover
     from api import (  # type: ignore[no-redef]
-        COMPANY_NAMES,
-        PHONE_REQUIRED_CODES,
-        QUOTA_GUIDE,
-        Kuaidi100Client,
+        ALL_PROVIDERS,
+        PROVIDER_KUAIDI100,
         TraceResult,
+        build_provider,
+        provider_guide,
+        provider_label,
+        provider_needs_phone,
     )
     from store import TrackStore  # type: ignore[no-redef]
 
@@ -54,13 +58,15 @@ PLUGIN_NAME = "astrbot_plugin_kuaidi_track"
 TICK_SECONDS = 30
 GUIDE = (
     "📦 快递跟踪提醒\n"
-    "/快递跟踪 <单号> [手机号] — 开始跟踪（顺丰/顺丰快运/中通需手机号）\n"
+    "/快递跟踪 <单号> [手机号] — 开始跟踪（部分快递需手机号）\n"
     "/快递查询 <单号> [手机号] — 仅查询一次，不建立跟踪\n"
     "/快递列表 — 查看当前会话的跟踪任务\n"
     "/快递取消 <单号|全部> — 取消跟踪\n"
     "/快递清理 — 清除已签收记录\n"
     "/快递间隔 [分钟] — 查看或设置当前会话的检查间隔\n"
-    "/快递帮助 — 显示本帮助"
+    "/快递服务商 — 查看当前默认服务商\n"
+    "/快递帮助 — 显示本帮助\n"
+    "\n支持服务商：快递100 / 快递鸟 / 17TRACK（在 WebUI 配置中切换）"
 )
 
 
@@ -107,12 +113,26 @@ class KuaidiTrackPlugin(Star):
             minutes = self._default_interval()
         return max(1, min(minutes, 10080))
 
-    def _client(self) -> Kuaidi100Client:
+    def _config_snapshot(self) -> dict[str, Any]:
         try:
-            timeout = float(self._config_value("request_timeout", 15.0))
-        except (TypeError, ValueError):
-            timeout = 15.0
-        return Kuaidi100Client(str(self._config_value("api_key", "")), timeout)
+            if hasattr(self.config, "items"):
+                return dict(self.config.items())
+        except Exception:
+            pass
+        return {}
+
+    def _provider(self):
+        """按当前配置构造服务商实例。"""
+        return build_provider(self.config)
+
+    def _provider_for(self, task: dict[str, Any] | None = None):
+        """已存在的任务沿用创建时的服务商，避免切换配置后中断。"""
+        provider_name = (task or {}).get("provider") or self._config_value(
+            "provider", PROVIDER_KUAIDI100
+        )
+        config = self._config_snapshot()
+        config["provider"] = provider_name
+        return build_provider(config)
 
     def _notify_only_on_change(self) -> bool:
         return bool(self._config_value("notify_only_on_change", True))
@@ -204,10 +224,26 @@ class KuaidiTrackPlugin(Star):
                     due.append((number, copy.deepcopy(task)))
 
             for number, task in due:
-                result = await self._client().query_trace(number, str(task.get("phone") or ""))
-                await self._apply_result(umo, number, result)
+                try:
+                    provider = self._provider_for(task)
+                    provider_data = task.get("provider_data")
+                    if not isinstance(provider_data, dict):
+                        provider_data = {}
+                    result = await provider.query_trace(
+                        number, str(task.get("phone") or ""), provider_data
+                    )
+                except Exception as exc:
+                    logger.warning(f"[快递跟踪] {number} 查询异常: {exc}")
+                    continue
+                await self._apply_result(umo, number, result, provider_data)
 
-    async def _apply_result(self, umo: str, number: str, result: TraceResult) -> None:
+    async def _apply_result(
+        self,
+        umo: str,
+        number: str,
+        result: TraceResult,
+        provider_data: dict[str, Any] | None = None,
+    ) -> None:
         """把查询结果写回状态，并返回需要推送的文本。"""
         notification: str | None = None
         async with self._lock:
@@ -221,11 +257,19 @@ class KuaidiTrackPlugin(Star):
 
             interval = self._session_interval(session)
             current["next_check"] = time.time() + interval * 60
+            if isinstance(provider_data, dict) and provider_data:
+                current_provider_data = current.get("provider_data")
+                if not isinstance(current_provider_data, dict):
+                    current_provider_data = {}
+                current_provider_data.update(provider_data)
+                current["provider_data"] = current_provider_data
 
             if not result.ok:
                 if result.error_type == "quota":
                     tasks.clear()
-                    notification = f"⚠️ 快递跟踪已全部停止\n{QUOTA_GUIDE}"
+                    notification = (
+                        f"⚠️ 快递跟踪已全部停止\n{provider_guide(result.provider)}"
+                    )
                 elif result.error_type == "needphone":
                     current["paused"] = True
                     notification = (
@@ -275,24 +319,32 @@ class KuaidiTrackPlugin(Star):
             return
 
         number, phone = parts[0], parts[1] if len(parts) > 1 else ""
-        client = self._client()
+        provider = self._provider()
 
-        info = await client.auto_number(number)
-        if info.get("quota"):
-            yield event.plain_result(info["quota"])
+        info = await provider.auto_number(number)
+        if info.get("quota") or info.get("error_type"):
+            message = info.get("quota") or info.get("message") or "识别快递公司失败"
+            yield event.plain_result(message)
             return
-        company = info.get("name") or COMPANY_NAMES.get(info.get("code", ""), "")
-        if info.get("code") in PHONE_REQUIRED_CODES and not phone:
+
+        code = info.get("code") or ""
+        company = info.get("name") or ""
+        provider_data: dict[str, Any] = {}
+        if code:
+            key = "carrier" if provider.name == "17track" else "shipper_code"
+            provider_data[key] = code
+
+        if provider_needs_phone(provider.name, code) and not phone:
             yield event.plain_result(
-                f"识别到 {company or '需要手机号的快递公司'}，查询必须提供手机号。\n"
+                f"识别到 {company or '需要手机号的快递公司'}，查询必须提供手机号或商家编码。\n"
                 f"请发送：/快递跟踪 {number} 手机号"
             )
             return
 
-        result = await client.query_trace(number, phone)
+        result = await provider.query_trace(number, phone, provider_data)
         if not result.ok:
             if result.error_type == "quota":
-                yield event.plain_result(QUOTA_GUIDE)
+                yield event.plain_result(provider_guide(result.provider or provider.name))
             elif result.error_type == "needphone":
                 yield event.plain_result(f"该单号查询需要手机号：/快递跟踪 {number} 手机号")
             elif result.error_type == "notfound":
@@ -301,7 +353,14 @@ class KuaidiTrackPlugin(Star):
                 yield event.plain_result(
                     f"首次查询失败（{result.message}），已加入跟踪，下一轮会自动重试。"
                 )
-                await self._save_task(event.unified_msg_origin, number, phone, company)
+                await self._save_task(
+                    event.unified_msg_origin,
+                    number,
+                    phone,
+                    company,
+                    provider=provider.name,
+                    provider_data=provider_data,
+                )
             return
 
         if result.signed:
@@ -318,12 +377,14 @@ class KuaidiTrackPlugin(Star):
             phone,
             company or result.company,
             signature=result.signature,
+            provider=provider.name,
+            provider_data=provider_data,
         )
         interval = self._default_interval()
         yield event.plain_result(
             f"✅ 已开始跟踪 {number}（{company or result.company or '未知快递'}）\n"
             f"{self._format_progress(result)}\n"
-            f"检查间隔：每 {interval} 分钟，进度有变化或签收时推送。"
+            f"服务商：{provider_label(provider.name)}，检查间隔：每 {interval} 分钟。"
         )
 
     async def _save_task(
@@ -333,11 +394,19 @@ class KuaidiTrackPlugin(Star):
         phone: str,
         company: str,
         signature: str = "",
+        provider: str = PROVIDER_KUAIDI100,
+        provider_data: dict[str, Any] | None = None,
     ) -> None:
         async with self._lock:
             session = self.store.get_session(umo, self._default_interval())
             task = self.store.new_task(
-                number, phone, company, self._session_interval(session), signature
+                number,
+                phone,
+                company,
+                self._session_interval(session),
+                signature,
+                provider=provider,
+                provider_data=provider_data,
             )
             session["tasks"][number] = task
             self.store.save()
@@ -350,10 +419,10 @@ class KuaidiTrackPlugin(Star):
             yield event.plain_result("用法：/快递查询 <单号> [手机号]")
             return
         number, phone = parts[0], parts[1] if len(parts) > 1 else ""
-        result = await self._client().query_trace(number, phone)
+        result = await self._provider().query_trace(number, phone)
         if not result.ok:
             if result.error_type == "quota":
-                yield event.plain_result(QUOTA_GUIDE)
+                yield event.plain_result(provider_guide(result.provider))
             elif result.error_type == "needphone":
                 yield event.plain_result(f"该单号查询需要手机号：/快递查询 {number} 手机号")
             else:
@@ -383,8 +452,9 @@ class KuaidiTrackPlugin(Star):
             else:
                 status = f"🔄 跟踪中，下次 {_local_time(float(task.get('next_check') or 0))}"
             company = task.get("company") or "未知快递"
+            source = provider_label(str(task.get("provider") or PROVIDER_KUAIDI100))
             progress = task.get("latest_context") or "暂无轨迹"
-            lines.append(f"- {number}（{company}）{status}\n  {progress}")
+            lines.append(f"- {number}（{company} / {source}）{status}\n  {progress}")
         yield event.plain_result("\n".join(lines))
 
     @filter.command("快递取消", alias={"kdcancel", "取消跟踪"})
@@ -455,6 +525,17 @@ class KuaidiTrackPlugin(Star):
                     task["next_check"] = now + minutes * 60
             self.store.save()
         yield event.plain_result(f"✅ 当前会话检查间隔已设为 {minutes} 分钟。")
+
+    @filter.command("快递服务商", alias={"kdprovider"})
+    async def show_provider(self, event: AstrMessageEvent):
+        """显示当前默认服务商。"""
+        provider = self._provider()
+        available = " / ".join(provider_label(item) for item in ALL_PROVIDERS)
+        yield event.plain_result(
+            f"当前默认服务商：{provider_label(provider.name)}\n"
+            f"可选服务商：{available}\n"
+            "修改方式：WebUI 插件配置中的 provider 字段；已存在的跟踪任务会沿用创建时的服务商。"
+        )
 
     @filter.command("快递帮助", alias={"kdhelp"})
     async def help(self, event: AstrMessageEvent):

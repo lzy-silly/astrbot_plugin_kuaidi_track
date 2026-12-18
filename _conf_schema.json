@@ -1,10 +1,62 @@
 {
+  "provider": {
+    "type": "string",
+    "description": "默认物流服务商",
+    "default": "kuaidi100",
+    "options": [
+      "kuaidi100",
+      "kdniao",
+      "17track"
+    ],
+    "labels": [
+      "快递100",
+      "快递鸟",
+      "17TRACK"
+    ],
+    "subtitles": [
+      "国内快递，免费额度，零配置可用",
+      "国内快递，单号自动识别，需 EBusinessID 与 API Key",
+      "跨境包裹，覆盖全球承运商，需 17token"
+    ]
+  },
   "api_key": {
     "type": "string",
     "description": "快递100 API Key",
     "default": "",
     "secret": true,
-    "hint": "留空则使用免费额度，或读取环境变量 KUAIDI100_API_KEY。"
+    "hint": "provider=kuaidi100 时使用。留空则使用免费额度，或读取环境变量 KUAIDI100_API_KEY。"
+  },
+  "kdniao_ebusiness_id": {
+    "type": "string",
+    "description": "快递鸟 EBusinessID",
+    "default": "",
+    "hint": "provider=kdniao 时必填，也可设置环境变量 KDNIAO_EBUSINESS_ID。"
+  },
+  "kdniao_api_key": {
+    "type": "string",
+    "description": "快递鸟 API Key",
+    "default": "",
+    "secret": true,
+    "hint": "provider=kdniao 时必填，也可设置环境变量 KDNIAO_API_KEY。"
+  },
+  "kdniao_sandbox": {
+    "type": "bool",
+    "description": "使用快递鸟沙箱环境",
+    "default": false,
+    "hint": "仅调试时使用，正式使用请关闭。"
+  },
+  "track17_token": {
+    "type": "string",
+    "description": "17TRACK API Key（17token）",
+    "default": "",
+    "secret": true,
+    "hint": "provider=17track 时必填，也可设置环境变量 API_17TRACK_KEY。"
+  },
+  "track17_lang": {
+    "type": "string",
+    "description": "17TRACK 轨迹语言",
+    "default": "zh-hans",
+    "hint": "如 en、zh-hans。承运商不支持该语言时按 UseDefaultLang 回退。"
   },
   "check_interval_minutes": {
     "type": "int",
