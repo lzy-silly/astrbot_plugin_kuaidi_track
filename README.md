@@ -61,7 +61,7 @@
 
 1. 打开 [快递鸟官网](https://www.kdniao.com/) 注册开发者账号并完成企业认证。
 2. 在用户中心申请物流查询相关产品/免费套餐。
-3. 获取 `EBusinessID` 与 `API Key`。
+3. 获取 `EBusinessID` （用户id）与 `API Key`。
 4. 填入插件配置 `kdniao_ebusiness_id` 和 `kdniao_api_key`，或设置环境变量 `KDNIAO_EBUSINESS_ID`、`KDNIAO_API_KEY`。
 
 快递鸟查询接口使用 `RequestType=8002`（单号自动识别），单号识别接口使用 `RequestType=2002`。调试时可勾选 `kdniao_sandbox`，正式使用请关闭。
@@ -150,8 +150,5 @@ astrbot_plugin_kuaidi_track/
 
 ## 🙏 致谢
 
-本项目灵感来自 WorkBuddy 技能「快递跟踪提醒」，复用其快递100接口设计思路与错误分类逻辑，并移植为 AstrBot 插件。快递数据由 [快递100](https://www.kuaidi100.com/)、[快递鸟](https://www.kdniao.com/) 与 [17TRACK](https://www.17track.net/) 提供。
+快递数据由 [快递100](https://www.kuaidi100.com/)、[快递鸟](https://www.kdniao.com/) 与 [17TRACK](https://www.17track.net/) 提供。
 
-## 📄 License
-
-可根据你的仓库设置补充开源协议。提交前请确保 `metadata.yaml` 中的 `author`、`repo` 等字段与你的 GitHub 仓库一致。
